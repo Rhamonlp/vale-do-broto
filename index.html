@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Vale do Broto</title>
+<meta name="claude:search" content="Jogo de fazendinha em pixel art, em português, no estilo cozy farming. Um coelho ara, planta, rega, colhe, corta árvores, cuida de galinhas e vaca, vende produtos e conserta uma ponte para outra ilha. Tem casa com interior, vizinhos com pedidos diários, culinária, criação de objetos, móveis para posicionar, coleção de itens e melhorias de ferramentas. Cores pastel, teclado, mouse ou toque. Sprites Sprout Lands, de Cup Nooble.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="css/estilo.css"></head>
+<body>
+<canvas id="cv" aria-label="Mapa do jogo"></canvas>
+<section id="title">
+  <h1>Vale do Broto</h1>
+  <div class="go"><button id="go" class="box" disabled>Carregando</button><button id="novo" class="box" hidden>Nova fazenda</button></div>
+  <footer class="box">Sprites: <a href="https://cupnooble.itch.io/sprout-lands-asset-pack">Sprout Lands, de Cup Nooble</a>. Projeto não comercial.</footer>
+</section>
+<div id="hud">
+  <div id="tl" class="box"><span id="time"></span><div class="en" role="meter" aria-label="Energia" aria-valuemin="0" aria-valuemax="100"><span id="en"></span></div></div>
+  <div id="tr"><div class="box"><span><b id="coins"></b> moedas</span></div><button id="bag" class="box">Mochila</button><button id="menu" class="box" aria-label="Menu e pausa">II</button></div>
+  <div id="quest" class="box"></div>
+  <div id="hint" aria-hidden="true"></div>
+  <button id="use" class="box">Usar</button>
+  <div id="dock"><div id="toolname"></div><div id="bar" class="box"></div></div>
+</div>
+<div id="toast" class="box" role="status"></div>
+<div id="modal" hidden><div id="panel" class="box" role="dialog" aria-modal="true" aria-labelledby="mt"><header><h2 id="mt"></h2><button id="mx" aria-label="Fechar">X</button></header><div id="mb"></div></div></div>
+<div id="fade"></div>
+<script src="js/dados.js"></script><script src="js/mundo.js"></script><script src="js/som.js"></script><script src="js/jogo.js"></script><script src="js/interface.js"></script>
+</body></html>
