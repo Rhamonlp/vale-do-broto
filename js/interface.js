@@ -4,7 +4,7 @@ const ico = (i,z=2) => `<i class="ico" style="width:${16*z}px;height:${16*z}px;b
 let toastT;
 const UI = {
   hud(){
-    let novo=0; for(const k of COLECAO) if(S.inv[k]>0&&!S.seen[k]) S.seen[k]=novo=1;
+    let novo=0; if(!Net.guest) for(const k of COLECAO) if(S.inv[k]>0&&!S.seen[k]) S.seen[k]=novo=1;
     if(novo){ S.stats.colecao=COLECAO.filter(k=>S.seen[k]).length; return quest('colecao',0); }
     $('#bar').innerHTML=slots().map((s,i)=>{ const q=i>2?(S.inv[s.id]||0):s.id==='regador'?S.can:''; return `<button class="slot${i===S.slot?' on':''}${q===0?' zero':''}" data-i="${i}" aria-label="${s.n}" aria-pressed="${i===S.slot}">${ico(s)}<b>${q}</b><small>${i+1}</small></button>`; }).join('');
     $('#toolname').textContent=cur().n;
@@ -15,8 +15,9 @@ const UI = {
   time(){ const m=Math.floor(S.min/10)*10; const t=`Dia ${S.day}, ${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; if(t!==this.last) $('#time').textContent=this.last=t; },
   toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>e.classList.remove('on'),2600); },
   fade(on,a,b,quick){ const e=$('#fade'); if(on) e.classList.toggle('quick',!!quick); if(on) e.innerHTML=`<h2>${a}</h2><p>${b}</p>`; e.classList.toggle('on',on); },
-  show(title,html,kind=true){ if(modal!==kind) $('#panel').scrollTop=0; modal=kind; keys.clear(); P.drag=null; P.hold=0; P.path=null; $('#mt').textContent=title; $('#mb').innerHTML=html; $('#modal').hidden=false; $('#mb button:not(:disabled),#mx').focus({preventScroll:true}); },
-  close(){ modal=false; $('#modal').hidden=true; if(playing) document.activeElement?.blur(); save(); },
+  show(title,html,kind=true){ if(modal!==kind) $('#panel').scrollTop=0; modal=kind; keys.clear(); P.drag=null; P.hold=0; P.path=null; $('#mt').textContent=title; $('#mb').innerHTML=html; $('#modal').hidden=false; if(!this.semFoco) ($('#mb input')||$('#mb button:not(:disabled)')||$('#mx')).focus({preventScroll:true}); },
+  refresh(){ if(['mochila','criar','cozinha','colecao','vender','comprar','fazenda','moveis'].includes(modal)){ this.semFoco=true; this.open(modal); this.semFoco=false; } },
+  close(){ const era=modal; if(era==='caiu') return; if(era==='zz'&&Net.zz) Net.dormir(false); modal=false; $('#modal').hidden=true; if(playing) document.activeElement?.blur(); save(); },
   tabs(l,on){ return `<div class="tabs">${l.map(([k,t])=>`<button data-tab="${k}" class="${k===on?'on':''}" aria-pressed="${k===on}">${t}</button>`).join('')}</div>`; },
   recipes(l){ return l.map(r=>{ const it=ITEMS[r.id], ok=Object.entries(r.need).every(([k,n])=>(S.inv[k]||0)>=n);
     return `<div class="row">${ico(it)}<div><b>${it.n}${r.q>1?' x'+r.q:''}</b><span class="need">${Object.entries(r.need).map(([k,n])=>`<em class="${(S.inv[k]||0)>=n?'':'no'}">${ico(ITEMS[k],1)}${ITEMS[k].n} ${S.inv[k]||0}/${n}</em>`).join('')}</span><span>${r.d||`Vale ${it.sell} moedas, +${it.food} de energia`}</span></div><button data-make="${r.id}" ${ok?'':'disabled'}>Fazer</button></div>`; }).join(''); },
@@ -42,8 +43,19 @@ const UI = {
       +(S.inv.buque&&!S.talk[n.id]&&h<5?`<div class="row">${ico(ITEMS.buque)}<div><b>Dar um buquê</b><span>Um presente por dia</span></div><button data-gift="${n.id}">Presentear</button></div>`:'')
       +`<div class="acts">${n.id==='nina'?'<button data-shop>Ver a banca</button>':''}<button data-x>Até logo</button></div>`,'npc');
   },
+  // ---------- jogar com amigos ----------
+  amigos(erro){
+    if(Net.on) return this.show('Sua sala',`<p>Mande este código para até ${MAX_JOG-1} amigos:</p><p class="codigo">${Net.code}</p><ul class="turma">${[[Net.me,Net.name],...(Net.guest?[...Net.others.values()].map(o=>[o.id,o.n]):Net.conns.map(g=>[g.id,g.name]))].sort((a,b)=>a[0]-b[0]).map(([i,n])=>`<li><i style="background:${ETIQUETA[i]}"></i>${n}${i===Net.me?' (você)':''}${i===0?', dono da fazenda':''}</li>`).join('')}</ul>
+      <p>${Net.guest?'A fazenda fica salva com quem criou a sala.':'Deixe o jogo aberto enquanto seus amigos jogam: a fazenda fica salva aqui com você.'}</p><div class="acts"><button data-convite>Copiar convite</button><button data-sair>${Net.guest?'Sair da sala':'Fechar a sala'}</button></div>`,'sala');
+    if(!window.RTCPeerConnection||/claude/.test(location.hostname)) return this.show('Jogar com amigos',`<p>Salas funcionam no site do jogo:</p><p><a href="${SITE}">${SITE.slice(8,-1)}</a></p>`,'amigos');
+    this.show('Jogar com amigos',`<label>Seu nome<input id="nome" maxlength="14" autocomplete="off" value="${Net.name}"></label>
+      <div class="dupla"><div><h3>Criar uma sala</h3><p>Seus amigos entram na sua fazenda. Moedas e itens são de todos.</p><button data-criar>Criar sala</button></div>
+      <div><h3>Entrar em uma sala</h3><label>Código<input id="cod" maxlength="5" autocomplete="off" autocapitalize="characters" value="${this.convite||''}"></label><button data-entrar>Entrar</button></div></div><p id="aviso" role="status">${erro||''}</p>`,'amigos');
+  },
+  sala(){ const b=$('#sala'); b.hidden=!Net.on; b.textContent=`Sala ${Net.code}`; $('#falar').hidden=!Net.on; if(modal==='sala'){ this.semFoco=true; if(Net.on) this.amigos(); else this.close(); this.semFoco=false; } },
+  falar(){ this.show('Falar com a turma',`<div class="acts">${['Oi!','Vem cá!','Preciso de ajuda','Vamos dormir?','Boa!'].map(x=>`<button data-diz="${x}">${x}</button>`).join('')}</div><label>Escrever<input id="diz" maxlength="60" autocomplete="off"></label><div class="acts"><button data-enviar>Enviar</button></div>`,'falar'); },
   bridge(){ const c=BRIDGE_COST, w=S.inv.madeira||0, ok=w>=c.madeira&&S.coins>=c.coins; this.show('Ponte quebrada',`<p>Do outro lado há um pomar e um velho baú. Para consertar:</p><p><b>Madeira: ${w} de ${c.madeira}</b><br><b>Moedas: ${S.coins} de ${c.coins}</b></p><div class="acts"><button data-bridge ${ok?'':'disabled'}>Consertar</button><button data-x>Voltar</button></div>`); },
-  menu(){ this.show('Pausa',`<p><b>Andar:</b> WASD, setas ou clique no chão. Segure para ir andando.<br><b>Usar:</b> espaço, E ou clique ao lado do coelho.<br><b>Ferramentas:</b> teclas 1 a 7 ou a barra.<br><b>Mochila:</b> tecla B.</p><p>O jogo salva sozinho neste navegador.</p><div class="acts"><button data-x>Continuar</button><button data-mute>${Som.on?'Desligar som':'Ligar som'}</button><button data-reset>Recomeçar do zero</button></div>`); },
+  menu(){ this.show('Pausa',`<p><b>Andar:</b> WASD, setas ou clique no chão. Segure para ir andando.<br><b>Usar:</b> espaço, E ou clique ao lado do coelho.<br><b>Ferramentas:</b> teclas 1 a 7 ou a barra.<br><b>Mochila:</b> tecla B.</p><p>O jogo salva sozinho neste navegador.</p><div class="acts"><button data-x>Continuar</button><button data-mute>${Som.on?'Desligar som':'Ligar som'}</button><button data-amigos>${Net.on?'Ver sala':'Jogar com amigos'}</button>${Net.on?'':'<button data-reset>Recomeçar do zero</button>'}</div>`); },
 };
 // põe um item na barra; sem force, só ocupa um espaço vazio
 function toBar(id,force){
@@ -57,6 +69,7 @@ $('#modal').addEventListener('click',e=>{
   if(e.target.id==='modal') return UI.close();
   const b=e.target.closest('button'); if(!b) return; const d=b.dataset;
   if('x' in d||b.id==='mx') return UI.close();
+  if(d.sell&&!(S.inv[d.sell]>0)) return UI.open('vender');
   if(d.sell){ const n=d.n==='all'?S.inv[d.sell]:1, v=n*ITEMS[d.sell].sell; S.inv[d.sell]-=n; S.coins+=v; S.today+=v; Som.play('coin'); quest('vender',v); UI.hud(); UI.open('vender'); }
   if(d.buy){ const s=SHOP[d.buy], n=+d.n; if(S.coins<s.price*n) return; S.coins-=s.price*n; Som.play('coin');
     if(s.up){ S.up[s.id]=true; if(s.id==='regador2') S.can=40; Som.play('quest'); quest('melhoria'); } else if(s.animal) S[s.animal+'s'].push({x:24,y:15.5,milk:true}); else { S.inv[s.id]=(S.inv[s.id]||0)+n; toBar(s.id); } UI.hud(); UI.open(s.movel?'moveis':s.animal||s.up?'fazenda':'comprar'); }
@@ -73,14 +86,33 @@ $('#modal').addEventListener('click',e=>{
     if(h===3&&!S.hearts[n.id+'g']){ S.hearts[n.id+'g']=1; S.inv.sAbobora=(S.inv.sAbobora||0)+5; UI.line='Já somos amigos! Leve 5 sementes de abóbora, presente meu.'; }
     if(h===5&&S.hearts[n.id+'g']!==2){ S.hearts[n.id+'g']=2; S.coins+=200; UI.line='Você é da família. Aceite estas 200 moedas para a fazenda.'; }
     quest('entrega'); UI.hud(); UI.talk(n); }
-  if('sleep' in d){ UI.close(); nextDay(false); }
-  if('bridge' in d){ S.inv.madeira-=BRIDGE_COST.madeira; S.coins-=BRIDGE_COST.coins; S.bridge=true; UI.close(); burst(34*T,13.5*T,['#c69a6d','#e8cfa6'],30,50); UI.toast('Ponte consertada! Explore a ilha do pomar.'); quest('ponte'); save(); }
+  if('sleep' in d){ UI.close(); if(Net.on) Net.dormir(true); else nextDay(false); }
+  if('bridge' in d){ if(S.bridge||(S.inv.madeira||0)<BRIDGE_COST.madeira||S.coins<BRIDGE_COST.coins) return UI.close(); S.inv.madeira-=BRIDGE_COST.madeira; S.coins-=BRIDGE_COST.coins; S.bridge=true; UI.close(); burst(34*T,13.5*T,['#c69a6d','#e8cfa6'],30,50); UI.toast('Ponte consertada! Explore a ilha do pomar.'); quest('ponte'); save(); }
+  if('amigos' in d) UI.amigos();
+  if('criar' in d||'entrar' in d) conectar('criar' in d);
+  if('convite' in d){ const u=SITE+'?sala='+Net.code, f=()=>UI.toast('Copie o código: '+Net.code); try{ navigator.clipboard.writeText(`Vem jogar Vale do Broto comigo! Código ${Net.code}: ${u}`).then(()=>UI.toast('Convite copiado!'),f); }catch(e){ f(); } }
+  if('sair' in d) sairDaSala();
+  if(d.diz||'enviar' in d){ Net.falar(d.diz||$('#diz').value); UI.close(); }
   if('mute' in d){ Som.on=!Som.on; UI.menu(); }
   if('reset' in d) UI.show('Recomeçar?','<p>A fazenda atual será apagada e não dá para recuperar.</p><div class="acts"><button data-x>Manter fazenda</button><button data-wipe>Apagar e recomeçar</button></div>');
   if('wipe' in d){ start(newState()); UI.close(); }
 });
+$('#modal').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.tagName==='INPUT'){ e.preventDefault(); if(e.target.id==='diz') $('[data-enviar]').click(); if(e.target.id==='cod') conectar(false); } if(e.key==='Escape'&&!playing) UI.close(); });
+const NOME='vale-do-broto-nome';
+try{ Net.name=nomeLimpo(localStorage.getItem(NOME)||'Coelho'); }catch(e){ Net.name='Coelho'; }
+async function conectar(criar){
+  const av=$('#aviso'); if(!av||Net.ocupado) return; Net.name=nomeLimpo($('#nome').value); try{ localStorage.setItem(NOME,Net.name); }catch(e){}
+  const cod=$('#cod').value.toUpperCase().replace(/[^A-Z0-9]/g,''); UI.convite=cod; if(!criar&&cod.length!==5) return av.textContent='O código tem 5 letras ou números.';
+  Net.ocupado=true; av.textContent=criar?'Criando a sala...':'Entrando na sala...'; $('#modal').querySelectorAll('[data-criar],[data-entrar]').forEach(b=>b.disabled=true); if(playing) save();
+  try{
+    if(criar){ await Net.criar(); if(!playing) start(S); UI.amigos(); }
+    else { await Net.entrar(cod); modal='entrou'; UI.close(); }
+  }catch(e){ console.warn('sala',e); const t={cheia:'A sala está cheia.',versao:'As versões do jogo são diferentes. Recarreguem a página.','peer-unavailable':'Não achei essa sala. Confira o código e se quem criou está com o jogo aberto.'}[e.type||e.message]||'Não consegui conectar. Confira a internet e tente de novo.'; UI.amigos(t); }
+  Net.ocupado=false;
+}
+function sairDaSala(){ const g=Net.guest; Net.parar(); if(g) location.href=location.pathname; else { modal='sala'; UI.close(); UI.toast('Sala fechada. A fazenda continua com você.'); } }
 $('#bar').addEventListener('click',e=>{ const b=e.target.closest('.slot'); if(b){ sel(+b.dataset.i); } });
-$('#menu').onclick=()=>UI.menu(); $('#bag').onclick=()=>UI.open('mochila');
+$('#menu').onclick=()=>UI.menu(); $('#sala').onclick=()=>UI.amigos(); $('#falar').onclick=()=>UI.falar(); $('#bag').onclick=()=>UI.open('mochila');
 const use=$('#use'); use.addEventListener('pointerdown',e=>{ e.preventDefault(); use.setPointerCapture(e.pointerId); P.hold=1; });
 ['pointerup','pointercancel'].forEach(n=>use.addEventListener(n,()=>setTimeout(()=>P.hold=0,40)));
 use.addEventListener('click',e=>{ if(e.detail===0&&playing&&!modal) useFront(); });
@@ -88,10 +120,10 @@ use.addEventListener('click',e=>{ if(e.detail===0&&playing&&!modal) useFront(); 
 addEventListener('keydown',e=>{
   if(!playing||e.ctrlKey||e.metaKey) return; const k=e.key.toLowerCase();
   if(modal){ if(k==='escape'||(k==='b'&&['mochila','criar','colecao'].includes(modal))) UI.close();
-    if(k==='tab'){ const f=[...$('#modal').querySelectorAll('button:not(:disabled)')], i=f.indexOf(document.activeElement); e.preventDefault(); f[(i+(e.shiftKey?-1:1)+f.length)%f.length]?.focus(); } return; }
+    if(k==='tab'){ const f=[...$('#modal').querySelectorAll('button:not(:disabled),input,a')], i=f.indexOf(document.activeElement); e.preventDefault(); f[(i+(e.shiftKey?-1:1)+f.length)%f.length]?.focus(); } return; }
   if(fading) return;
   if((k===' '||k==='enter')&&document.activeElement?.tagName==='BUTTON') return;
-  if(k==='escape') return UI.menu(); if(k==='b') return UI.open('mochila');
+  if(k==='escape') return UI.menu(); if(k==='b') return UI.open('mochila'); if(k==='t'&&Net.on){ e.preventDefault(); return UI.falar(); }
   if(k>='1'&&k<='7') return sel(+k-1);
   if([' ','e','w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){ e.preventDefault(); keys.add(k); }
 });
@@ -105,19 +137,28 @@ cv.addEventListener('pointerup',e=>{ const d=P.drag; P.drag=null; if(d&&!d.on&&p
 cv.addEventListener('pointercancel',()=>P.drag=null);
 cv.addEventListener('wheel',e=>{ if(playing&&!modal&&Math.abs(e.deltaY)>4){ const n=Date.now(); if(n-(UI.w||0)>90){ UI.w=n; sel(S.slot+Math.sign(e.deltaY)); } } },{passive:true});
 
-function start(state){
-  S=state; S.stats.colecao=COLECAO.filter(k=>S.seen[k]).length; reindex(); if(!S.orders.nina) newOrders(); if(!S.v2){ S.v2=1; grow('flor',12,10); grow('rock',6,3); } buildGround(); P.act=P.path=P.chase=null; playing=true; modal=false; snap=true;
+function start(state,visita){
+  S=state; if(!visita) S.stats.colecao=COLECAO.filter(k=>S.seen[k]).length; reindex(); if(!visita&&!S.orders.nina) newOrders(); if(!visita&&!S.v2){ S.v2=1; grow('flor',12,10); grow('rock',6,3); } buildGround(); P.act=P.path=P.chase=null; playing=true; modal=false; snap=true;
   document.body.classList.add('play'); Som.start(); UI.hud(); UI.time(); document.activeElement?.blur(); save();
 }
 let last=0, hintT='';
 function showHint(){ const h=hint(), e=$('#hint'), t=h?h[0]:''; if(t!==hintT){ hintT=t; e.textContent=t; e.classList.toggle('on',!!t); } if(h) e.style.transform=`translate(${Math.round((h[1]-Math.round(camX))*SC)}px,${Math.round((h[2]-Math.round(camY))*SC)}px) translate(-50%,-100%)`; }
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; update(dt); draw(dt); if(playing){ UI.time(); showHint(); } Som.music(); requestAnimationFrame(loop); }
+const plaquinhas=[0,1,2,3].map(()=>{ const e=document.createElement('div'); e.className='placa'; e.append(document.createElement('p'),document.createElement('b')); $('#hud').prepend(e); return e; });
+function nomes(){
+  const aqui=inside();
+  plaquinhas.forEach((e,i)=>{ const eu=i===Net.me, o=eu?{x:S.px,y:S.py,n:Net.name}:Net.others.get(i), b=Net.bolha.get(i), fala=b&&b.t>clock?b.x:'', ver=Net.on&&o&&(o.x>55*T)===aqui&&(!eu||fala);
+    e.hidden=!ver; if(!ver) return; const [p,n]=e.children; if(p.textContent!==fala) p.textContent=fala; p.hidden=!fala; if(n.textContent!==o.n) n.textContent=o.n; n.hidden=eu; n.style.background=ETIQUETA[i];
+    e.style.transform=`translate(${Math.round((o.x-Math.round(camX))*SC)}px,${Math.round((o.y-20-Math.round(camY))*SC)}px) translate(-50%,-100%)`; });
+}
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; update(dt); draw(dt); if(playing){ UI.time(); showHint(); nomes(); } Som.music(); requestAnimationFrame(loop); }
 
 Promise.all(SHEETS.map(n=>new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>{IMG[n]=i;ok();}; i.onerror=()=>no(n); i.src=`assets/${n}.png`; }))).then(()=>{
   const old=load(); S=old||newState(); reindex(); resize(); buildStatic(); buildGround();
   const go=$('#go'), nw=$('#novo');
   go.disabled=false; go.textContent=old?'Continuar':'Jogar'; go.onclick=()=>start(S);
   nw.hidden=!old; nw.onclick=()=>{ if(nw.dataset.ok) start(newState()); else { nw.dataset.ok=1; nw.textContent='Apagar a fazenda salva?'; } };
+  $('#amigos').onclick=()=>UI.amigos(); $('#amigos').disabled=false;
+  const conv=new URLSearchParams(location.search).get('sala'); if(conv&&/^[A-Za-z0-9]{5}$/.test(conv)){ UI.convite=conv.toUpperCase(); UI.amigos(); }
   setInterval(()=>{ if(playing&&!fading) save(); },15000);
   requestAnimationFrame(loop);
 }).catch(n=>{ $('#go').textContent='Falta a imagem '+n; });

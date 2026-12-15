@@ -127,14 +127,14 @@ function act(x,y,an){
     S.eggs[i]=0; Som.play('pick'); { const ouro=Math.random()<.07; give(ouro?'ovoOuro':'ovo',1,cx,cy-6); if(ouro) UI.toast('Um ovo dourado! Que sorte.'); } quest('ovo'); return;
   }
   if(sp==='obj'){
-    const o=objAt.get(k), rm=()=>{ S.objs.splice(S.objs.indexOf(o),1); reindex(); };
+    const o=objAt.get(k), rm=()=>{ const i=S.objs.indexOf(o); if(i>=0) S.objs.splice(i,1); reindex(); };
     if(o.t==='weed'){ rm(); Som.play('pick'); burst(cx,cy,['#6b9d78','#8fc08a']); return give('capim',1,cx,cy-6); }
     if(o.t==='mush'){ rm(); Som.play('pick'); return give((x+y)%4>1?'cogRoxo':'cogumelo',1,cx,cy-6); }
     if(o.t==='flor'){ rm(); Som.play('pick'); burst(cx,cy,['#f3b6b0','#f0e08a','#8fc08a'],6); return give(['florAmarela','florRosa','florAzul'][(x*7+y)%3],1,cx,cy-6); }
     if(o.t==='rock'||o.t==='rock2'){
       if(slot.id!=='enxada') return UI.toast('Use a enxada para quebrar pedras.');
       if(!tool('enxada',0)) return;
-      P.hit=()=>{ o.hp=(o.hp??(o.t==='rock'?3:2))-1; o.shake=.25; Som.play('chop'); burst(cx,cy,['#b9c0b4','#8d978f','#fff'],8); if(o.hp<=0){ rm(); give('pedra',o.t==='rock'?4:2,cx,cy-6); if(Math.random()<.2){ give('cristal',1,cx,cy-24); UI.toast('Você achou um cristal!'); } } };
+      P.hit=()=>{ if(objAt.get(k)!==o) return; o.hp=(o.hp??(o.t==='rock'?3:2))-1; o.shake=.25; Som.play('chop'); burst(cx,cy,['#b9c0b4','#8d978f','#fff'],8); if(o.hp<=0){ rm(); give('pedra',o.t==='rock'?4:2,cx,cy-6); if(Math.random()<.2){ give('cristal',1,cx,cy-24); UI.toast('Você achou um cristal!'); } } };
       return;
     }
     if(o.t==='log'){ rm(); Som.play('pick'); give('madeira',2,cx,cy-6); return quest('madeira',2); }
@@ -146,7 +146,7 @@ function act(x,y,an){
     if(o.t==='bush') return UI.toast(o.fruit?'Guarde o machado para colher as amoras.':'As amoras voltam em alguns dias.');
     if(slot.id!=='machado') return UI.toast('Use o machado para cortar a árvore.');
     if(!tool('machado',4)) return;
-    P.hit=()=>{ o.hp-=S.up.machado2?3:1; o.shake=.3; Som.play('chop'); burst(cx,cy-14,['#8fc7a0','#6b9d88','#c69a6d'],10);
+    P.hit=()=>{ if(objAt.get(k)!==o||o.stump) return; o.hp-=S.up.machado2?3:1; o.shake=.3; Som.play('chop'); burst(cx,cy-14,['#8fc7a0','#6b9d88','#c69a6d'],10);
       if(o.hp<=0){ o.stump=true; o.back=S.day+4; const n=o.t==='small'?2:4; burst(cx,cy-12,['#8fc7a0','#bfe0a8','#6b9d88'],24,50); give('madeira',n,cx,cy-10); quest('madeira',n); if(o.fruit){o.fruit=false;give('maca',2,cx+8,cy-22);} } };
     return;
   }
@@ -162,7 +162,7 @@ function act(x,y,an){
     if(s) return UI.toast(s.crop?'Já tem algo crescendo aqui.':'Esta terra já está arada.');
     if(!freeGrass(x,y)||elev(x,y)) return Som.play('no');
     if(!tool('enxada',0)) return;
-    const row=line(x,y,S.up.enxada2).filter(([a,b])=>freeGrass(a,b)&&!elev(a,b)); P.hit=()=>{ for(const [a,b] of row) S.soil[key(a,b)]={wet:S.rain,crop:null,age:0}; buildGround(); Som.play('till'); burst(cx,cy+4,['#c69a6d','#e8cfa6','#c0d470']); quest('arar',row.length); };
+    const row=line(x,y,S.up.enxada2).filter(([a,b])=>freeGrass(a,b)&&!elev(a,b)); P.hit=()=>{ for(const [a,b] of row) if(!S.soil[key(a,b)]) S.soil[key(a,b)]={wet:S.rain,crop:null,age:0}; buildGround(); Som.play('till'); burst(cx,cy+4,['#c69a6d','#e8cfa6','#c0d470']); quest('arar',row.length); };
     return;
   }
   if(slot.id==='regador'){
@@ -224,10 +224,13 @@ function click(wx,wy){
 
 // ---------- virar o dia ----------
 function nextDay(pass){
-  if(fading) return; fading=true; P.path=null; keys.clear(); Som.play('sleep');
+  if(fading) return; fading=true; P.path=P.chase=P.act=P.hit=null; P.drag=null;
+  if(Net.on){ if(!Net.guest) Net.todos({t:'dia',pass}); Net.zz=false; for(const g of Net.conns) g.zz=false; Net.ready=[0,1+Net.conns.length]; if(modal) UI.close(); } keys.clear(); Som.play('sleep');
   UI.fade(true, `Dia ${S.day+1}`, (pass?'Você cochilou de cansaço e acordou em casa.':'Bom dia! O vale acordou.')+(S.today?`<br>Ontem você ganhou ${S.today} moedas em vendas e pedidos.`:''));
   setTimeout(()=>{
-    S.day++; S.min=6*60; S.today=0; S.talk={}; newOrders(); S.energy=pass?60:100; S.rain=Math.random()<.22;
+    S.energy=pass?60:100; S.px=(BED[0]+1)*T+8+(Net.on?Net.me*T:0); S.py=(BED[1]+1)*T+12; S.dir=0; snap=true;
+    if(Net.guest) return UI.hud();
+    S.day++; S.min=6*60; S.today=0; S.talk={}; newOrders(); S.rain=Math.random()<.22;
     for(const k in S.soil){ const s=S.soil[k]; if(s.crop&&s.wet) s.age=Math.min(s.age+1,CROPS[s.crop].stages.length-1); s.wet=S.rain; }
     for(const o of S.objs){
       if(o.stump&&S.day>=o.back){ const [a,b]=pTile(); if(!(a===o.x&&b===o.y)){ o.stump=false; o.hp=3; } }
@@ -236,7 +239,6 @@ function nextDay(pass){
     grow('weed',12,4); grow('mush',6,2); grow('log',4,1); grow('flor',12,4); grow('rock',7,1); grow('rock2',6,1);
     for(const o of S.placed){ if(o.id==='aspersor') for(let a=-1;a<2;a++) for(let b=-1;b<2;b++){ const s=S.soil[key(o.x+a,o.y+b)]; if(s) s.wet=true; } if(o.id==='colmeia'&&!o.mel){ o.t=(o.t||0)+1; if(o.t>=2){ o.mel=1; o.t=0; } } }
     S.hens.forEach((h,i)=>{ S.eggs[i]=1; }); S.cows.forEach(c=>c.milk=true);
-    S.px=(BED[0]+1)*T+8; S.py=(BED[1]+1)*T+12; S.dir=0; snap=true;
     reindex(); buildGround(); quest('dormir'); save(); UI.hud();
   },900);
   setTimeout(()=>{ UI.fade(false); fading=false; if(S.rain) UI.toast('Está chovendo: a terra já amanheceu regada.'); },2300);
@@ -251,9 +253,12 @@ function update(dt){
   for(let i=pops.length;i--;) if((pops[i].t+=dt)>1.1) pops.splice(i,1);
   for(const o of S.objs){ if(o.shake>0) o.shake-=dt; if(o.open&&o.open<1) o.open=Math.min(1,o.open+dt*2); }
   if(Math.random()<dt*2.2) parts.push({x:HOUSE.x*T+66,y:(HOUSE.y+1)*T-74,vx:rnd(1,5),vy:rnd(-13,-8),g:0,l:1.8,c:'#f4f0e4',s:2});
-  for(const a of S.hens) roam(a,dt,.9,11); for(const a of S.cows) roam(a,dt,.55,18);
-  if(!playing||modal||fading) return;
-  S.min+=dt*MIN_PER_SEC; if(S.min>=24*60) return nextDay(true);
+  if(!Net.guest){ for(const a of S.hens) roam(a,dt,.9,11); for(const a of S.cows) roam(a,dt,.55,18); }
+  if(Net.on) Net.andar(dt);
+  if(!playing||fading) return;
+  if(modal) P.moving=false;                       // sozinho, abrir um painel pausa; em grupo, o tempo corre
+  if(!modal||Net.on){ S.min+=dt*MIN_PER_SEC; if(S.min>=24*60){ if(Net.guest) S.min=24*60-1; else return nextDay(true); } }
+  if(modal) return;
   P.moving=false;
   if(P.act!==null){ P.at+=dt; if(P.at>.26&&P.hit){ const h=P.hit; P.hit=null; h(); } if(P.at>.46) P.act=null; return; }
   let dx=0,dy=0; const K=(...a)=>a.some(k=>keys.has(k));
@@ -293,10 +298,11 @@ function drawItem(id,x,y){ const i=ITEMS[id]; if(id==='cerca') fence(x,y); else 
 function drawFlat(){ for(const o of S.placed) if(ITEMS[o.id].flat&&(o.x>=55)===(playing&&inside())) drawItem(o.id,o.x,o.y); }
 function drawPlaced(add,room){ for(const o of S.placed) if(!ITEMS[o.id].flat&&(o.x>=55)===room) add(o.y*T+(o.id==='cerca'?11:13),()=>{ drawItem(o.id,o.x,o.y); if(o.mel){ const i=ITEMS.mel; g.drawImage(IMG.itens,i.c*T,i.r*T,T,T,o.x*T+3,o.y*T-13-(Math.sin(clock*4)>0?1:0),10,10); } if(o.id==='aspersor'&&playing&&S.min<450&&Math.random()<.25) parts.push({x:o.x*T+8,y:o.y*T+2,vx:rnd(-32,32),vy:rnd(-40,-15),g:110,l:.5,c:'#c8efe4',s:1}); }); }
 function ghost(){ const c=cur(); if(!playing||modal||!c.place||P.path||!S.inv[c.id]) return; const [x,y]=front(); if(!canPlace(x,y,c)) return; g.globalAlpha=.55; drawItem(c.id,x,y); g.globalAlpha=1; }
-function drawHero(){ const X=Math.round(S.px)-24,Y=Math.round(S.py)-32; shadow(S.px,S.py-1,9);
-  if(P.act!==null) g.drawImage(IMG.actions,(P.at>.22?1:0)*48,(P.act+S.dir)*48,48,48,X,Y,48,48);
-  else g.drawImage(IMG.hero,(P.moving?2+Math.floor(clock*7)%2:Math.floor(clock*2)%2)*48,S.dir*48,48,48,X,Y-(P.moving&&Math.floor(clock*14)%2?1:0),48,48);
+function coelho(x,y,dir,act,at,mv,id){ const X=Math.round(x)-24,Y=Math.round(y)-32; shadow(x,y-1,9);
+  if(act!==null) g.drawImage(roupa('actions',id),(at>.22?1:0)*48,(act+dir)*48,48,48,X,Y,48,48);
+  else g.drawImage(roupa('hero',id),(mv?2+Math.floor(clock*7)%2:Math.floor(clock*2+id)%2)*48,dir*48,48,48,X,Y-(mv&&Math.floor(clock*14)%2?1:0),48,48);
 }
+function drawHero(){ coelho(S.px,S.py,S.dir,P.act,P.at,P.moving,Net.on?Net.me:0); }
 function drawParts(){ for(const p of parts){ g.globalAlpha=Math.min(1,p.l*3)*(p.g?1:.6); g.fillStyle=p.c; g.fillRect(Math.round(p.x),Math.round(p.y),p.s,p.s); } g.globalAlpha=1; }
 function light(x,y,r,c,a){ const q=g.createRadialGradient(x,y,2,x,y,r); q.addColorStop(0,`rgba(${c},${a})`); q.addColorStop(1,`rgba(${c},0)`); g.fillStyle=q; g.fillRect(x-r,y-r,r*2,r*2); }
 
@@ -315,7 +321,7 @@ function drawRoom(){
   drawFlat(); drawMarker(); ghost();
   const L=[[8*T,()=>at(d,1,61,6.3,1,2)],[8*T,()=>{ at(4,3,62,7); at([3,4,5][d],1,62,6.5); }],[8*T,()=>at(3,2,63,6.9)],[8*T,()=>at(3,0,67,7)],[12*T-2,()=>at(5,0,61,11)],
     [10*T,()=>at(3,3,65,9)],[10*T-1,()=>at(5,2,66,9)],[S.py,drawHero]];
-  L.push([10*T+1,()=>g.drawImage(IMG.itens,0,0,T,T,65*T+2,9*T-5,12,12)]); drawPlaced((y,f)=>L.push([y,f]),true);
+  L.push([10*T+1,()=>g.drawImage(IMG.itens,0,0,T,T,65*T+2,9*T-5,12,12)]); drawPlaced((y,f)=>L.push([y,f]),true); Net.desenhar((y,f)=>L.push([y,f]),true);
   L.sort((a,b)=>a[0]-b[0]).forEach(l=>l[1]()); drawParts();
   if(n>0){ g.globalCompositeOperation='multiply'; g.fillStyle=`rgb(${255-95*n},${255-100*n},${255-55*n})`; g.fillRect(ox,oy,VW+1,VH+1); g.globalCompositeOperation='screen'; light(62*T+8,7*T,70,'255,200,120',.55*n); lamps(0,0,n,true); g.globalCompositeOperation='source-over'; }
 }
@@ -380,6 +386,7 @@ function draw(dt){
   for(const h of S.hens) add(h.y*T,()=>{ const w=h.tx!=null, fr=w?Math.floor(clock*8)%4:Math.floor(clock*1.6+h.x)%6?0:1; shadow(h.x*T,h.y*T-1,9); flip(h.flip,h.x*T,()=>g.drawImage(IMG.hen,fr*16,w?16:0,16,16,-8,Math.round(h.y*T)-14,16,16)); });
   for(const c of S.cows) add(c.y*T,()=>{ const w=c.tx!=null, fr=w?Math.floor(clock*4)%2:Math.floor(clock*1.5+c.x)%5?0:2; shadow(c.x*T,c.y*T-1,18); flip(c.flip,c.x*T,()=>g.drawImage(IMG.cow,fr*32,w?32:0,32,32,-16,Math.round(c.y*T)-28,32,32)); if(c.milk&&playing&&Math.sin(clock*3)>-.4) { g.drawImage(IMG.milk,32,0,16,16,Math.round(c.x*T)-5,Math.round(c.y*T)-36,10,10); } });
   if(playing) add(S.py,drawHero);
+  Net.desenhar(add,false);
   for(const n of NPCS) add((n.y+1)*T-4,()=>{ const X=n.x*T+8, Y=(n.y+1)*T-4, dx=S.px-X, dy=S.py-Y, near=playing&&Math.hypot(dx,dy)<48, dir=near?(Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):dy<0?1:0):0, o=S.orders[n.id];
     shadow(X,Y-1,9); g.drawImage(IMG[n.s],(Math.floor(clock*1.8+n.x)%2)*48,dir*48,48,48,X-24,Y-32,48,48);
     if(playing&&o&&!o.done){ const b=Math.sin(clock*4)>0?1:0, i=ITEMS[o.id]; g.fillStyle='#7d5a52'; g.fillRect(X-9,Y-38-b,18,17); g.fillRect(X-2,Y-21-b,4,3); g.fillStyle='#fff6dc'; g.fillRect(X-8,Y-37-b,16,15); g.fillRect(X-1,Y-22-b,2,2); g.drawImage(IMG[i.s],i.c*T,i.r*T,T,T,X-7,Y-36-b,14,13); } });
@@ -391,7 +398,7 @@ function draw(dt){
   const m=S.min/60, n=!playing?0:m<7?(7-m)*.12:m>17?Math.min(1,(m-17)/4):0;
   if(S.rain&&playing){ g.fillStyle='rgba(96,120,150,.2)'; g.fillRect(0,0,VW,VH); g.fillStyle='rgba(232,248,250,.6)'; for(let i=0;i<VW*VH/900;i++){ const s=hash(i,7),t=hash(i,3); g.fillRect(Math.floor((s*VW*1.3-clock*40+1e5*VW)%VW),Math.floor((t*VH+clock*(190+s*60)-oy%VH+VH)%VH),1,4); } }
   if(n>0){ const mix=(a,b)=>Math.round(a+(b-a)*n); g.globalCompositeOperation='multiply'; g.fillStyle=`rgb(${mix(255,98)},${mix(m>17&&n<.6?238:255,104)},${mix(m>17&&n<.6?214:255,172)})`; g.fillRect(0,0,VW,VH);
-    g.globalCompositeOperation='screen'; for(const [x,y,r,c] of [[(HOUSE.x+4.5)*T-ox,(HOUSE.y+.6)*T-oy,46,'255,196,110'],[S.px-ox,S.py-8-oy,38,'210,170,120']]){ const q=g.createRadialGradient(x,y,2,x,y,r); q.addColorStop(0,`rgba(${c},${.5*n})`); q.addColorStop(1,`rgba(${c},0)`); g.fillStyle=q; g.fillRect(x-r,y-r,r*2,r*2); }
+    g.globalCompositeOperation='screen'; for(const [x,y,r,c] of [[(HOUSE.x+4.5)*T-ox,(HOUSE.y+.6)*T-oy,46,'255,196,110'],[S.px-ox,S.py-8-oy,38,'210,170,120'],...[...Net.others.values()].filter(o=>o.x<55*T).map(o=>[o.x-ox,o.y-8-oy,34,'210,170,120'])]){ const q=g.createRadialGradient(x,y,2,x,y,r); q.addColorStop(0,`rgba(${c},${.5*n})`); q.addColorStop(1,`rgba(${c},0)`); g.fillStyle=q; g.fillRect(x-r,y-r,r*2,r*2); }
     lamps(ox,oy,n,false); if(!S.rain&&m>17) fireflies(ox,oy,n);
     g.globalCompositeOperation='source-over'; }
   g.setTransform(1,0,0,1,-ox,-oy);

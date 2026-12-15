@@ -112,6 +112,7 @@ function grow(t,max,n){
 }
 function canPlace(x,y,it){
   if(x>=55 ? (solid(x,y)||placedAt.has(key(x,y))||y>=ROOM.door[1]||(x===ROOM.door[0]&&y===ROOM.door[1]-1)||(it.id&&['cerca','colmeia','aspersor'].includes(it.id))) : !freeGrass(x,y)) return false;
+  if(it.solid) for(const o of Net.others.values()) if(o.x+5>x*T&&o.x-5<x*T+T&&o.y>=y*T&&o.y-6<=y*T+T) return false;
   return !it.solid || S.px+5<x*T || S.px-5>x*T+T || S.py<y*T || S.py-6>y*T+T;
 }
 
@@ -122,7 +123,7 @@ function newOrders(){
 }
 
 const SAVE = 'vale-do-broto-v1';
-function save(){ try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch(e){} }
+function save(){ if(Net.guest&&Net.on) return; try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch(e){} }
 function load(){ try { const s = JSON.parse(localStorage.getItem(SAVE)); if(!s||s.v!==1) return null;
   const d={up:{},hearts:{},orders:{},talk:{},deco:1,today:0,placed:[],seen:{},bar:['sTrigo','sBeterraba','sAbobora','maca']}; for(const k in d) s[k]??=d[k];      // saves antigos
   s.objs=s.objs.filter(o=>!npcAt(o.x,o.y)); for(const n of NPCS) delete s.soil[key(n.x,n.y)];
