@@ -49,9 +49,10 @@ function buildGround(){
     const h=hash(x,y);
     if(inner && h<.3) spr(c,'grass',Math.floor(h*20)%6,h*50%1<.5?5:6,x*T,y*T);
   }
-  const [px,py,pw,ph]=PLATEAU;
+  for(const [px,py,pw,ph,st] of PLATS){
   for(let y=0;y<ph;y++) for(let x=0;x<pw;x++) spr(c,'hills',x===0?0:x===pw-1?2:1,y===0?0:y===ph-1?2:1,(px+x)*T,(py+y)*T);
-  for(let i=0;i<2;i++) for(let r=0;r<3;r++) spr(c,'hills',9+i,4+r,(STAIRS[0]+i)*T,(py+ph-2+r)*T);
+  for(let i=0;i<2;i++) for(let r=0;r<3;r++) spr(c,'hills',9+i,4+r,(st[0]+i)*T,(py+ph-2+r)*T);
+  }
   for(let i=0;i<3;i++) spr(c,'paths',0,i,HOUSE.door*T,(HOUSE.y+1+i)*T);
   // florzinhas fixas
   for(let y=4;y<MH;y++) for(let x=3;x<MW;x++) { const h=hash(x+91,y+17); if(h<.035 && freeGrass(x,y)) spr(c,'biom',6,h*400%2<1?2:3,x*T,y*T); }
@@ -106,7 +107,7 @@ function special(x,y){
   if(x===BIN[0]&&y===BIN[1]) return 'venda';
   if(STALL.includes(x)&&y===STALL_Y) return 'loja';
   if(NESTS.some((n,i)=>n[0]===x&&n[1]===y)) return 'ninho';
-  if(isBridge(x,y)&&!S.bridge) return 'ponte';
+  const br=bridgeAt(x,y); if(br&&!aberta(br)) return 'ponte';
   const o=objAt.get(key(x,y)); if(o&&!o.stump&&o.t!=='sun') return 'obj';
   const s=S.soil[key(x,y)], id=cur().id;
   if(s&&(ripe(s)||(id==='regador'&&!s.wet)||(cur().crop&&!s.crop))) return 'solo';
@@ -135,7 +136,7 @@ function act(x,y,an){
   if(sp==='npc'){ Som.play('sel'); return UI.talk(npcAt(x,y),true); }
   if(sp==='venda') return UI.open('vender');
   if(sp==='loja') return UI.open('comprar');
-  if(sp==='ponte') return UI.bridge();
+  if(sp==='ponte') return UI.bridge(bridgeAt(x,y));
   if(sp==='ninho'){
     const i=NESTS.findIndex(n=>n[0]===x&&n[1]===y);
     if(!S.eggs[i]) return UI.toast('Ninho vazio. As galinhas botam de manhã.');
@@ -149,13 +150,17 @@ function act(x,y,an){
     if(o.t==='rock'||o.t==='rock2'){
       if(slot.id!=='enxada') return UI.toast('Use a enxada para quebrar pedras.');
       if(!tool('enxada',0)) return;
-      P.hit=()=>{ if(objAt.get(k)!==o) return; o.hp=(o.hp??(o.t==='rock'?3:2))-1; o.shake=.25; Som.play('chop'); burst(cx,cy,['#b9c0b4','#8d978f','#fff'],8); if(o.hp<=0){ rm(); give('pedra',o.t==='rock'?4:2,cx,cy-6); if(Math.random()<.2){ give('cristal',1,cx,cy-24); UI.toast('Você achou um cristal!'); } } };
+      P.hit=()=>{ if(objAt.get(k)!==o) return; o.hp=(o.hp??(o.t==='rock'?3:2))-1; o.shake=.25; Som.play('chop'); burst(cx,cy,['#b9c0b4','#8d978f','#fff'],8); if(o.hp<=0){ rm(); give('pedra',o.t==='rock'?4:2,cx,cy-6); if(Math.random()<(naIlha('pedras',x,y)?.45:.2)){ give('cristal',1,cx,cy-24); UI.toast('Você achou um cristal!'); } } };
       return;
     }
     if(o.t==='log'){ rm(); Som.play('pick'); give('madeira',2,cx,cy-6); return quest('madeira',2); }
     if(o.t==='chest'){
       if(S.chest) return UI.toast('O baú já está vazio.');
       S.chest=true; o.open=.01; Som.play('quest'); S.coins+=200; give('sBeterraba',10,cx,cy-14); UI.toast('Um tesouro! 200 moedas e 10 sementes de beterraba.'); return quest('tesouro');
+    }
+    if(o.t==='chest2'){
+      if(S.pontes.bau) return UI.toast('O grande baú já está vazio.');
+      S.pontes.bau=1; o.open=.01; Som.play('quest'); S.coins+=1000; give('cristal',5,cx-10,cy-14); give('sBerinjela',10,cx+10,cy-14); give('estatua',1,cx,cy-26); toBar('estatua'); burst(cx,cy-6,['#f6d978','#fff6dc','#e0a94e'],34,60); UI.toast('O tesouro do vale! 1000 moedas, cristais, sementes e um coelho dourado.'); return quest('tesouro2');
     }
     if(o.fruit && slot.id!=='machado'){ o.fruit=false; Som.play('pick'); burst(cx,cy-12,['#8fc7a0','#bfe0a8']); return give(o.t==='bush'?'amora':'maca',3,cx,cy-16); }
     if(o.t==='bush') return UI.toast(o.fruit?'Guarde o machado para colher as amoras.':'As amoras voltam em alguns dias.');
@@ -166,7 +171,7 @@ function act(x,y,an){
     return;
   }
   const s=S.soil[k];
-  if(s&&ripe(s)){ const c=s.crop; s.crop=null; s.age=0; Som.play('pick'); burst(cx,cy,['#f3e08a','#c0d470']); give(c,Math.random()<.25?2:1,cx,cy-8); if(c==='abobora') quest('abobora'); return quest('colher'); }
+  if(s&&ripe(s)){ const c=s.crop; s.crop=null; s.age=0; Som.play('pick'); burst(cx,cy,['#f3e08a','#c0d470']); give(c,(Math.random()<.25?2:1)+(naIlha('sol',x,y)?1:0),cx,cy-8); if(c==='abobora') quest('abobora'); return quest('colher'); }
   if(slot.place){
     if(!S.inv[slot.id]) return UI.toast('Acabou. Faça mais na mochila ou compre na banca.');
     if(!canPlace(x,y,slot)){ Som.play('no'); return UI.toast('Não dá para colocar aqui.'); }
@@ -251,7 +256,7 @@ function nextDay(pass){
       if(o.stump&&S.day>=o.back){ const [a,b]=pTile(); if(!(a===o.x&&b===o.y)){ o.stump=false; o.hp=3; } }
       if((o.t==='apple'||o.t==='bush')&&!o.fruit&&!o.stump&&Math.random()<.45) o.fruit=true;
     }
-    grow('weed',12,4); grow('mush',6,2); grow('log',4,1); grow('flor',12,4); grow('rock',7,1); grow('rock2',6,1);
+    grow('weed',12,4); grow('mush',6,2); grow('log',4,1); grow('flor',12,4); grow('rock',7,1); grow('rock2',6,1); brotar(true);
     for(const o of S.placed){ if(o.id==='aspersor') for(let a=-1;a<2;a++) for(let b=-1;b<2;b++){ const s=S.soil[key(o.x+a,o.y+b)]; if(s) s.wet=true; } if(o.id==='colmeia'&&!o.mel){ o.t=(o.t||0)+1; if(o.t>=2){ o.mel=1; o.t=0; } } }
     S.hens.forEach((h,i)=>{ S.eggs[i]=1; }); S.cows.forEach(c=>c.milk=true);
     reindex(); buildGround(); quest('dormir'); save(); UI.hud();
@@ -309,6 +314,9 @@ function drawMarker(){
   if(playing&&!modal){ const [x,y]=P.path&&P.mark?P.mark:front(); const hot=special(x,y)||(P.path&&P.mark);
     const id=cur().id; if(hot||(id==='enxada'&&freeGrass(x,y)&&!elev(x,y))){ g.fillStyle=hot?'#fff':'rgba(255,255,255,.6)'; const X=x*T,Y=y*T; for(const [a,b,w,h] of [[0,0,4,1],[0,0,1,4],[12,0,4,1],[15,0,1,4],[0,15,4,1],[0,12,1,4],[12,15,4,1],[15,12,1,4]]) g.fillRect(X+a,Y+b,w,h); } }
 }
+function drawBridges(c){
+  for(const b of BRIDGES){ const ok=aberta(b); for(let i=0;i<b.len;i++){ const p=i===0?0:i===b.len-1?2:1; if(!ok&&p===1) continue; if(b.v) spr(c,'bridge',0,p,b.x*T,(b.y+i)*T); else spr(c,'bridge',2+p,0,(b.x+i)*T,b.y*T); } }
+}
 const isF=(x,y)=>isFence(x,y)||placedAt.get(key(x,y))?.id==='cerca';
 function fence(x,y){ const l=isF(x-1,y),r=isF(x+1,y),u=isF(x,y-1),d=isF(x,y+1); spr(g,'fences',r?(l?2:1):l?3:0,d?(u?1:0):u?2:3,x*T,y*T); }
 function drawItem(id,x,y){ const i=ITEMS[id]; if(id==='cerca') fence(x,y); else if(i.tall) spr(g,i.s,i.c,i.r,x*T,y*T-18,1,2); else spr(g,i.s,i.c,i.r,x*T,y*T+(i.light?3:i.s==='itens'&&!i.flat?-2:0)); }
@@ -344,14 +352,14 @@ function drawRoom(){
 }
 
 // ---------- vida no vale ----------
-const FLY=Array.from({length:9},(_,i)=>({x:(8+i*4.6)*T,y:(10+i*3%12)*T,p:i*1.7,c:['#fff6dc','#f3b6b0','#f0e08a'][i%3]}));
+const FLY=Array.from({length:20},(_,i)=>({x:(8+i*9.7%36)*T,y:(8+i*7%46)*T,p:i*1.7,c:['#fff6dc','#f3b6b0','#f0e08a'][i%3]}));
 function butterflies(){ for(const f of FLY){ const x=Math.round(f.x+Math.sin(clock*.35+f.p)*34+Math.sin(clock*1.9+f.p)*5), y=Math.round(f.y+Math.cos(clock*.3+f.p*2)*22+Math.sin(clock*3+f.p)*3), o=Math.floor(clock*9+f.p)%2;
   g.fillStyle='rgba(60,90,70,.18)'; g.fillRect(x-1,y+9,3,1); g.fillStyle=f.c; if(o){ g.fillRect(x-2,y-1,2,3); g.fillRect(x+1,y-1,2,3); } else { g.fillRect(x-1,y-2,3,4); } if(o){ g.fillStyle='#8a6a70'; g.fillRect(x,y-1,1,3); } } }
-function fireflies(ox,oy,n){ for(let i=0;i<34;i++){ const x=Math.round((6+hash(i,1)*40)*T+Math.sin(clock*.5+i)*16-ox), y=Math.round((7+hash(i,2)*18)*T+Math.cos(clock*.4+i*2)*12-oy), a=Math.max(0,Math.sin(clock*1.6+i*1.3))*n; if(a<.05||x<-9||y<-9||x>VW+9||y>VH+9) continue;
+function fireflies(ox,oy,n){ for(let i=0;i<80;i++){ const x=Math.round((6+hash(i,1)*40)*T+Math.sin(clock*.5+i)*16-ox), y=Math.round((7+hash(i,2)*48)*T+Math.cos(clock*.4+i*2)*12-oy), a=Math.max(0,Math.sin(clock*1.6+i*1.3))*n; if(a<.05||x<-9||y<-9||x>VW+9||y>VH+9) continue;
   g.fillStyle=`rgba(240,240,130,${a*.22})`; g.fillRect(x-2,y-1,5,3); g.fillRect(x-1,y-2,3,5); g.fillStyle=`rgba(255,255,190,${a})`; g.fillRect(x,y,1,1); } }
 let cloudImg;
 function clouds(ox,oy){ if(!cloudImg){ cloudImg=mk(150,64); const c=cloudImg.getContext('2d'); c.fillStyle='#2f5a58'; for(let y=0;y<64;y+=2) for(let x=0;x<150;x+=2) if([[34,36,28,16],[66,28,34,24],[100,34,32,20],[124,40,22,12]].some(([a,b,p,q])=>((x-a)/p)**2+((y-b)/q)**2<1)) c.fillRect(x,y,2,2); }
-  g.globalAlpha=.075; for(let i=0;i<5;i++){ const W=MW*T+320; g.drawImage(cloudImg,Math.round((i*230+clock*7)%W-170),i*113%(MH*T-40)); } g.globalAlpha=1; }
+  g.globalAlpha=.075; for(let i=0;i<9;i++){ const W=MW*T+320; g.drawImage(cloudImg,Math.round((i*230+clock*7)%W-170),i*113%(MH*T-40)); } g.globalAlpha=1; }
 // copa das árvores balança com o vento
 function tree(c,X,Y,w){ const s=Math.sin(clock*1.3+X*.05+Y*.03)>.55?1:0, W=w*T; g.drawImage(IMG.biom,c*T,20,W,12,X,Y+20,W,12); g.drawImage(IMG.biom,c*T,0,W,20,X+s,Y,W,20); }
 
@@ -366,11 +374,10 @@ function draw(dt){
   const f=Math.floor(clock*3)%4;
   for(let y=Math.floor(oy/T);y<=(oy+VH)/T;y++) for(let x=Math.floor(ox/T);x<=(ox+VW)/T;x++) if(!isLand(x,y)||!isLand(x-1,y)||!isLand(x+1,y)||!isLand(x,y-1)||!isLand(x,y+1)||!isLand(x-1,y-1)||!isLand(x+1,y+1)||!isLand(x-1,y+1)||!isLand(x+1,y-1)) g.drawImage(IMG.water,f*T,0,T,T,x*T,y*T,T,T);
   const bob=Math.sin(clock*1.5)>0?1:0;
-  for(const [x,y,c] of [[8,10,7],[33,18,8],[34,17,7],[7,26,8],[25,26,7],[2,12,8],[47,14,8]]) spr(g,'biom',c,4,x*T,y*T+bob);
-  for(const [x,y,c] of [[33,9,5],[34,10,6],[2,20,5],[25,29,6],[47,21,5],[16,1,6]]) spr(g,'biom',c,4,x*T,y*T);
+  for(const [x,y,c] of [[8,10,7],[33,18,8],[34,17,7],[7,26,8],[25,26,7],[2,12,8],[47,14,8],[20,49,7],[26,33,8],[5,36,7],[46,40,8],[27,50,7],[5,50,8],[29,45,7],[46,52,8],[20,43,7]]) spr(g,'biom',c,4,x*T,y*T+bob);
+  for(const [x,y,c] of [[33,9,5],[34,10,6],[2,20,5],[25,29,6],[47,21,5],[16,1,6],[26,40,5],[6,42,6],[34,45,6],[28,56,5],[47,46,5],[12,57,6],[25,30,6]]) spr(g,'biom',c,4,x*T,y*T);
   g.drawImage(ground,0,0);
-  const by=BRIDGE.y*T;
-  for(let x=BRIDGE.x0;x<=BRIDGE.x1;x++){ const c=x===BRIDGE.x0?2:x===BRIDGE.x1?4:3; if(S.bridge) { spr(g,'bridge',c,0,x*T,by); } else if(c!==3) { g.globalAlpha=.95; spr(g,'bridge',c,0,x*T,by); g.globalAlpha=1; } }
+  drawBridges(g);
   // plantas rasas e marcador de alvo
   drawFlat(); drawMarker(); ghost();
   const L=[]; const add=(y,fn)=>{ if(y>oy-20&&y<oy+VH+100) L.push([y,fn]); };
@@ -390,6 +397,7 @@ function draw(dt){
       case'weed': return spr(g,'biom',6,1,X,Y);
       case'mush': return spr(g,'biom',[5,6,7,8][(o.x+o.y)%4],0,X,Y);
       case'flor': return spr(g,'biom',[7,7,5][(o.x*7+o.y)%3],[2,3,3][(o.x*7+o.y)%3],X,Y);
+      case'chest2': return chest(X,Y,S.pontes.bau?Math.round((o.open||1)*4):0);
       case'chest': return chest(X,Y,S.chest?Math.round((o.open||1)*4):0);
     } }); }
   add((HOUSE.y+1)*T-1,()=>{ shadow(HOUSE.x*T+48,(HOUSE.y+1)*T,72); g.drawImage(houseImg,HOUSE.x*T,(HOUSE.y+1)*T-96); });
@@ -436,8 +444,8 @@ function hint(){
   const o=objAt.get(key(x,y)), s=S.soil[key(x,y)], ax=cur().id==='machado';
   const t={porta:'Entrar',cozinha:'Cozinhar',guardar:'Guardar',mel:'Pegar mel',cama:'Dormir',comoda:'Mudar cores',npc:'Conversar',venda:'Vender',loja:'Comprar',ponte:'Consertar',agua:'Encher regador',ninho:'Recolher ovo'}[sp]
     || (sp==='solo'?(ripe(s)?'Colher':cur().id==='regador'?'Regar':'Plantar'):null)
-    || (o&&({rock:cur().id==='enxada'?'Quebrar':'Precisa da enxada',rock2:cur().id==='enxada'?'Quebrar':'Precisa da enxada',flor:'Colher flor',weed:'Colher capim',mush:'Colher cogumelo',log:'Pegar madeira',chest:S.chest?null:'Abrir'}[o.t] || (o.t==='chest'?null:ax&&o.t!=='bush'?'Cortar':o.fruit?'Colher fruta':o.t==='bush'?null:'Precisa do machado')));
+    || (o&&({rock:cur().id==='enxada'?'Quebrar':'Precisa da enxada',rock2:cur().id==='enxada'?'Quebrar':'Precisa da enxada',flor:'Colher flor',weed:'Colher capim',mush:'Colher cogumelo',log:'Pegar madeira',chest:S.chest?null:'Abrir',chest2:S.pontes.bau?null:'Abrir'}[o.t] || (o.t.startsWith('chest')?null:ax&&o.t!=='bush'?'Cortar':o.fruit?'Colher fruta':o.t==='bush'?null:'Precisa do machado')));
   if(sp==='ninho'&&!S.eggs[NESTS.findIndex(n=>n[0]===x&&n[1]===y)]) return null;
-  const up=sp==='porta'?4:sp==='npc'?(S.orders[npcAt(x,y).id]?.done?16:32):o&&['tree','apple','small'].includes(o.t)?24:o&&o.t==='chest'?14:6;
+  const up=sp==='porta'?4:sp==='npc'?(S.orders[npcAt(x,y).id]?.done?16:32):o&&['tree','apple','small'].includes(o.t)?24:o&&o.t.startsWith('chest')?14:6;
   return t&&[t,x*T+8,y*T-up];
 }

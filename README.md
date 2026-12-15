@@ -25,6 +25,9 @@ Em "Jogar com amigos", uma pessoa cria a sala e manda o código de 5 letras; at�
 - A conexão é direta entre os navegadores (WebRTC), com PeerJS e o servidor público dele só para apresentar os jogadores. Não há banco de dados.
 - Código em `js/rede.js`. PeerJS: licença MIT.
 
+## Ilhas
+As pontes e os custos ficam em `BRIDGES`, em `js/dados.js`; o formato das ilhas, em `LAND`, em `js/mundo.js`.
+
 ## Objetos
 Escolha em Mochila > Pôr na barra e use no espaço à frente. Para recolher, use o machado.
 

@@ -80,3 +80,7 @@ h1,h2,#title button,#use{font-family:"Pixelify Sans",VT323,monospace}b{font-weig
 .codigo{font-size:54px;line-height:1;letter-spacing:.12em;text-align:center;background:#fff6dc;border:3px solid var(--bark);padding:10px;user-select:all;-webkit-user-select:all}
 .turma{list-style:none;margin:0;padding:0}.turma li{display:flex;align-items:center;gap:9px;padding:3px 0}.turma i{width:14px;height:14px}
 @media(max-width:520px){.dupla{grid-template-columns:1fr}#sala{top:144px}#falar{top:194px}}
+.mapa{position:relative;margin-top:12px;border:3px solid var(--bark);max-width:calc(62vh*.833);margin-inline:auto}.mapa canvas{position:static;display:block;width:100%;image-rendering:auto}
+.mapa>*:not(canvas){position:absolute;transform:translate(-50%,-50%)}.mapa i{width:14px;height:14px;border:3px solid #fff;box-sizing:content-box}.ilha{background:var(--cream);padding:0 6px 1px;font-size:18px;line-height:1.1;text-align:center;white-space:nowrap}.ilha.fechada{background:var(--ink);color:#fff6dc}
+.moeda{flex:none;width:22px;height:22px;margin:5px;border-radius:50%;background:#f6d978;border:3px solid #b68934}.falta{color:#a8444e}
+@media(max-width:520px){#tr{gap:4px}#tr>*{padding:6px 8px}.ilha{font-size:15px;white-space:normal;width:74px}}

@@ -54,8 +54,16 @@ const UI = {
   },
   sala(){ const b=$('#sala'); b.hidden=!Net.on; b.textContent=`Sala ${Net.code}`; $('#falar').hidden=!Net.on; if(modal==='sala'){ this.semFoco=true; if(Net.on) this.amigos(); else this.close(); this.semFoco=false; } },
   falar(){ this.show('Falar com a turma',`<div class="acts">${['Oi!','Vem cá!','Preciso de ajuda','Vamos dormir?','Boa!'].map(x=>`<button data-diz="${x}">${x}</button>`).join('')}</div><label>Escrever<input id="diz" maxlength="60" autocomplete="off"></label><div class="acts"><button data-enviar>Enviar</button></div>`,'falar'); },
-  bridge(){ const c=BRIDGE_COST, w=S.inv.madeira||0, ok=w>=c.madeira&&S.coins>=c.coins; this.show('Ponte quebrada',`<p>Do outro lado há um pomar e um velho baú. Para consertar:</p><p><b>Madeira: ${w} de ${c.madeira}</b><br><b>Moedas: ${S.coins} de ${c.coins}</b></p><div class="acts"><button data-bridge ${ok?'':'disabled'}>Consertar</button><button data-x>Voltar</button></div>`); },
-  menu(){ this.show('Pausa',`<p><b>Andar:</b> WASD, setas ou clique no chão. Segure para ir andando.<br><b>Usar:</b> espaço, E ou clique ao lado do coelho.<br><b>Ferramentas:</b> teclas 1 a 7 ou a barra.<br><b>Mochila:</b> tecla B.</p><p>O jogo salva sozinho neste navegador.</p><div class="acts"><button data-x>Continuar</button><button data-mute>${Som.on?'Desligar som':'Ligar som'}</button><button data-amigos>${Net.on?'Ver sala':'Jogar com amigos'}</button>${Net.on?'':'<button data-reset>Recomeçar do zero</button>'}</div>`); },
+  bridge(b){ this.show('Ponte quebrada',`<p><b>${b.n}</b><br>${b.d}</p>`+Object.entries(b.need).map(([k,n])=>{ const t=k==='coins'?S.coins:S.inv[k]||0; return `<div class="row">${k==='coins'?'<i class="moeda"></i>':ico(ITEMS[k])}<div><b>${k==='coins'?'Moedas':ITEMS[k].n}</b><span class="${t>=n?'':'falta'}">${t} de ${n}</span></div></div>`; }).join('')+`<div class="acts"><button data-bridge="${b.id}" ${podePagar(b.need)?'':'disabled'}>Consertar</button><button data-x>Voltar</button></div>`,'ponte'); },
+  mapa(){
+    this.show('Mapa','<div class="mapa"><canvas></canvas></div><p>Conserte as pontes para chegar às outras ilhas.</p>','mapa'); const c=$('.mapa canvas'), x=c.getContext('2d'), W=MW*T, H=MH*T; c.width=W; c.height=H; x.fillStyle='#9bd4c3'; x.fillRect(0,0,W,H); x.drawImage(ground,0,0); drawBridges(x);
+    for(const o of S.objs) if(!o.stump&&['tree','small','apple','bush'].includes(o.t)) o.t==='small'?spr(x,'biom',0,0,o.x*T,o.y*T-18,1,2):o.t==='bush'?spr(x,'biom',0,3,o.x*T,o.y*T):spr(x,'biom',o.t==='apple'?3:1,0,o.x*T-8,o.y*T-16,2,2);
+    x.drawImage(houseImg,HOUSE.x*T,(HOUSE.y+1)*T-96);
+    const m=$('.mapa'), por=(px,py,e)=>{ e.style.left=px/W*100+'%'; e.style.top=py/H*100+'%'; m.append(e); };
+    for(const l of ILHAS){ const b=BRIDGES.find(b=>b.id===l.id), e=document.createElement('span'); e.className='ilha'+(b&&!aberta(b)?' fechada':''); e.textContent=l.n; por((l.r[0]+l.r[2]/2)*T,(l.r[1]+l.r[3]/2)*T,e); }
+    for(const [id,px,py] of [...[...Net.others.values()].map(o=>[o.id,o.x,o.y]),[Net.on?Net.me:0,S.px,S.py]]){ const e=document.createElement('i'), dentro=px>55*T; e.style.background=ETIQUETA[id]; por(dentro?HOUSE.door*T+8:px,dentro?HOUSE.y*T:py,e); }
+  },
+  menu(){ this.show('Pausa',`<p><b>Andar:</b> WASD, setas ou clique no chão. Segure para ir andando.<br><b>Usar:</b> espaço, E ou clique ao lado do coelho.<br><b>Ferramentas:</b> teclas 1 a 7 ou a barra.<br><b>Mochila:</b> tecla B. <b>Mapa:</b> tecla M.</p><p>O jogo salva sozinho neste navegador.</p><div class="acts"><button data-x>Continuar</button><button data-mute>${Som.on?'Desligar som':'Ligar som'}</button><button data-mapa>Ver mapa</button><button data-amigos>${Net.on?'Ver sala':'Jogar com amigos'}</button>${Net.on?'':'<button data-reset>Recomeçar do zero</button>'}</div>`); },
 };
 // põe um item na barra; sem force, só ocupa um espaço vazio
 function toBar(id,force){
@@ -63,6 +71,7 @@ function toBar(id,force){
   if(i<0){ i=S.bar.findIndex(k=>!S.inv[k]); if(i<0&&force) i=S.slot>2?S.slot-3:3; if(i<0) return; S.bar[i]=id; }
   if(force) S.slot=i+3; UI.hud();
 }
+const podePagar = need => Object.entries(need).every(([k,n])=>(k==='coins'?S.coins:S.inv[k]||0)>=n);
 function sel(i){ S.slot=(i+7)%7; Som.play('sel'); UI.hud(); }
 
 $('#modal').addEventListener('click',e=>{
@@ -87,7 +96,11 @@ $('#modal').addEventListener('click',e=>{
     if(h===5&&S.hearts[n.id+'g']!==2){ S.hearts[n.id+'g']=2; S.coins+=200; UI.line='Você é da família. Aceite estas 200 moedas para a fazenda.'; }
     quest('entrega'); UI.hud(); UI.talk(n); }
   if('sleep' in d){ UI.close(); if(Net.on) Net.dormir(true); else nextDay(false); }
-  if('bridge' in d){ if(S.bridge||(S.inv.madeira||0)<BRIDGE_COST.madeira||S.coins<BRIDGE_COST.coins) return UI.close(); S.inv.madeira-=BRIDGE_COST.madeira; S.coins-=BRIDGE_COST.coins; S.bridge=true; UI.close(); burst(34*T,13.5*T,['#c69a6d','#e8cfa6'],30,50); UI.toast('Ponte consertada! Explore a ilha do pomar.'); quest('ponte'); save(); }
+  if(d.bridge){ const b=BRIDGES.find(x=>x.id===d.bridge); if(aberta(b)||!podePagar(b.need)) return UI.close();
+    for(const k in b.need) if(k==='coins') S.coins-=b.need.coins; else S.inv[k]-=b.need[k];
+    if(b.id==='pomar') S.bridge=true; else S.pontes[b.id]=1;
+    UI.close(); for(let n=0;n<b.len;n++) burst((b.x+(b.v?0:n))*T+8,(b.y+(b.v?n:0))*T+8,['#c69a6d','#e8cfa6','#fff6dc'],12,45); UI.toast(`Ponte consertada! Explore a ${b.n}.`); quest(b.id==='pomar'?'ponte':'pontes'); UI.hud(); save(); }
+  if('mapa' in d) UI.mapa();
   if('amigos' in d) UI.amigos();
   if('criar' in d||'entrar' in d) conectar('criar' in d);
   if('convite' in d){ const u=SITE+'?sala='+Net.code, f=()=>UI.toast('Copie o código: '+Net.code); try{ navigator.clipboard.writeText(`Vem jogar Vale do Broto comigo! Código ${Net.code}: ${u}`).then(()=>UI.toast('Convite copiado!'),f); }catch(e){ f(); } }
@@ -112,18 +125,18 @@ async function conectar(criar){
 }
 function sairDaSala(){ const g=Net.guest; Net.parar(); if(g) location.href=location.pathname; else { modal='sala'; UI.close(); UI.toast('Sala fechada. A fazenda continua com você.'); } }
 $('#bar').addEventListener('click',e=>{ const b=e.target.closest('.slot'); if(b){ sel(+b.dataset.i); } });
-$('#menu').onclick=()=>UI.menu(); $('#sala').onclick=()=>UI.amigos(); $('#falar').onclick=()=>UI.falar(); $('#bag').onclick=()=>UI.open('mochila');
+$('#menu').onclick=()=>UI.menu(); $('#sala').onclick=()=>UI.amigos(); $('#falar').onclick=()=>UI.falar(); $('#bag').onclick=()=>UI.open('mochila'); $('#mapa').onclick=()=>UI.mapa();
 const use=$('#use'); use.addEventListener('pointerdown',e=>{ e.preventDefault(); use.setPointerCapture(e.pointerId); P.hold=1; });
 ['pointerup','pointercancel'].forEach(n=>use.addEventListener(n,()=>setTimeout(()=>P.hold=0,40)));
 use.addEventListener('click',e=>{ if(e.detail===0&&playing&&!modal) useFront(); });
 
 addEventListener('keydown',e=>{
   if(!playing||e.ctrlKey||e.metaKey) return; const k=e.key.toLowerCase();
-  if(modal){ if(k==='escape'||(k==='b'&&['mochila','criar','colecao'].includes(modal))) UI.close();
+  if(modal){ if(k==='escape'||(k==='m'&&modal==='mapa')||(k==='b'&&['mochila','criar','colecao'].includes(modal))) UI.close();
     if(k==='tab'){ const f=[...$('#modal').querySelectorAll('button:not(:disabled),input,a')], i=f.indexOf(document.activeElement); e.preventDefault(); f[(i+(e.shiftKey?-1:1)+f.length)%f.length]?.focus(); } return; }
   if(fading) return;
   if((k===' '||k==='enter')&&document.activeElement?.tagName==='BUTTON') return;
-  if(k==='escape') return UI.menu(); if(k==='b') return UI.open('mochila'); if(k==='t'&&Net.on){ e.preventDefault(); return UI.falar(); }
+  if(k==='escape') return UI.menu(); if(k==='b') return UI.open('mochila'); if(k==='m') return UI.mapa(); if(k==='t'&&Net.on){ e.preventDefault(); return UI.falar(); }
   if(k>='1'&&k<='7') return sel(+k-1);
   if([' ','e','w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){ e.preventDefault(); keys.add(k); }
 });
@@ -138,10 +151,13 @@ cv.addEventListener('pointercancel',()=>P.drag=null);
 cv.addEventListener('wheel',e=>{ if(playing&&!modal&&Math.abs(e.deltaY)>4){ const n=Date.now(); if(n-(UI.w||0)>90){ UI.w=n; sel(S.slot+Math.sign(e.deltaY)); } } },{passive:true});
 
 function start(state,visita){
-  S=state; if(!visita) S.stats.colecao=COLECAO.filter(k=>S.seen[k]).length; reindex(); if(!visita&&!S.orders.nina) newOrders(); if(!visita&&!S.v2){ S.v2=1; grow('flor',12,10); grow('rock',6,3); } buildGround(); P.act=P.path=P.chase=null; playing=true; modal=false; snap=true;
+  S=state; if(!visita) S.stats.colecao=COLECAO.filter(k=>S.seen[k]).length; reindex(); if(!visita) newOrders(true); if(!visita&&!S.v2){ S.v2=1; grow('flor',12,10); grow('rock',6,3); }
+  if(!visita&&!S.v3){ const antiga=S.day>1||S.q>0; S.v3=1; povoar(); if(antiga) setTimeout(()=>UI.toast('Novas ilhas apareceram ao sul! Veja no mapa.'),900); } buildGround(); P.act=P.path=P.chase=null; playing=true; modal=false; snap=true;
   document.body.classList.add('play'); Som.start(); UI.hud(); UI.time(); document.activeElement?.blur(); save();
 }
 let last=0, hintT='';
+let ilhaAtual='';
+function chegada(){ if(inside()) return; const [x,y]=pTile(), l=ilhaEm(x,y); if(l&&isLand(x,y)&&l.id!==ilhaAtual){ if(ilhaAtual&&!fading) UI.toast(l.n); ilhaAtual=l.id; } }
 function showHint(){ const h=hint(), e=$('#hint'), t=h?h[0]:''; if(t!==hintT){ hintT=t; e.textContent=t; e.classList.toggle('on',!!t); } if(h) e.style.transform=`translate(${Math.round((h[1]-Math.round(camX))*SC)}px,${Math.round((h[2]-Math.round(camY))*SC)}px) translate(-50%,-100%)`; }
 const plaquinhas=[0,1,2,3].map(()=>{ const e=document.createElement('div'); e.className='placa'; e.append(document.createElement('p'),document.createElement('b')); $('#hud').prepend(e); return e; });
 function nomes(){
@@ -150,7 +166,7 @@ function nomes(){
     e.hidden=!ver; if(!ver) return; const [p,n]=e.children; if(p.textContent!==fala) p.textContent=fala; p.hidden=!fala; if(n.textContent!==o.n) n.textContent=o.n; n.hidden=eu; n.style.background=ETIQUETA[i];
     e.style.transform=`translate(${Math.round((o.x-Math.round(camX))*SC)}px,${Math.round((o.y-20-Math.round(camY))*SC)}px) translate(-50%,-100%)`; });
 }
-function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; update(dt); draw(dt); if(playing){ UI.time(); showHint(); nomes(); } Som.music(); requestAnimationFrame(loop); }
+function loop(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; update(dt); draw(dt); if(playing){ UI.time(); showHint(); nomes(); chegada(); } Som.music(); requestAnimationFrame(loop); }
 
 Promise.all(SHEETS.map(n=>new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>{IMG[n]=i;ok();}; i.onerror=()=>no(n); i.src=`assets/${n}.png`; }))).then(()=>{
   const old=load(); S=old||newState(); reindex(); resize(); buildStatic(); buildGround();

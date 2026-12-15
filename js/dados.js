@@ -1,8 +1,8 @@
 // ===== DADOS DO JOGO: ajuste preços, tempos e missões aqui =====
-const T = 16, MW = 50, MH = 34;
+const T = 16, MW = 50, MH = 60;
 
 const SHEETS = ['grass','dirt','hills','water','fences','house','roof','plants','biom','tools','coop','egg','milk',
-  'bridge','paths','furniture','chest','hero','actions','cow','hen','nest','plants2','plants3','itens','nina','tonho'];
+  'bridge','paths','furniture','chest','hero','actions','cow','hen','nest','plants2','plants3','itens','nina','tonho','lia','beto'];
 
 // item: nome, folha de sprites, coluna, linha, preço de venda
 const ITEMS = {
@@ -65,6 +65,7 @@ const ITEMS = {
   tapRosa:   {n:'Tapete rosa',      s:'furniture', c:1, r:5, place:1, flat:1},
   tapAzul:   {n:'Tapete azul',      s:'furniture', c:2, r:5, place:1, flat:1},
   girassol:  {n:'Girassol',         s:'biom', c:8, r:2, place:1, solid:1, tall:1},
+  estatua:   {n:'Coelho dourado',   s:'itens', c:4, r:2, place:1, solid:1},
   arbusto:   {n:'Arbusto',          s:'biom', c:1, r:3, place:1, solid:1},
 };
 
@@ -123,7 +124,22 @@ const SHOP = [
     .map(([id,price]) => ({id, price, movel:true, n:ITEMS[id].n, d:ITEMS[id].light?'Acende à noite':ITEMS[id].flat?'Dá para pisar':'Para casa ou jardim'})),
 ];
 
-const BRIDGE_COST = {madeira:15, coins:80};
+// pontes: x,y = começo; len = tamanho; v = vertical. need = custo do conserto
+const BRIDGES = [
+  {id:'pomar',   n:'Ilha do Pomar',   x:32, y:13, len:4, need:{madeira:15, coins:80},  d:'Do outro lado há um pomar e um velho baú.'},
+  {id:'flores',  n:'Ilha das Flores', x:16, y:27, len:4, v:1, need:{madeira:20, coins:150}, d:'Flores nascem lá todos os dias. Dizem que alguém mora entre elas.'},
+  {id:'pedras',  n:'Ilha das Pedras', x:24, y:36, len:5, need:{madeira:25, pedra:15, coins:300}, d:'Uma ilha de rochas, onde os cristais aparecem com mais facilidade.'},
+  {id:'sol',     n:'Ilha do Sol',     x:14, y:41, len:4, v:1, need:{madeira:30, pedra:20, coins:500}, d:'Terra dourada: cada colheita feita lá rende um a mais.'},
+  {id:'tesouro', n:'Ilha do Tesouro', x:37, y:43, len:4, v:1, need:{madeira:40, pedra:30, cristal:3, coins:1000}, d:'Ninguém pisa lá há cem anos. Há um brilho no meio das árvores.'},
+];
+const ILHAS = [
+  {id:'vale',    n:'Vale do Broto',   r:[4,3,28,24]},
+  {id:'pomar',   n:'Ilha do Pomar',   r:[36,7,10,14]},
+  {id:'flores',  n:'Ilha das Flores', r:[8,31,16,10]},
+  {id:'pedras',  n:'Ilha das Pedras', r:[29,32,16,11]},
+  {id:'sol',     n:'Ilha do Sol',     r:[7,45,18,10]},
+  {id:'tesouro', n:'Ilha do Tesouro', r:[31,47,14,9]},
+];
 const ENERGY = {enxada:2, regador:1, machado:3};
 const CAN_MAX = 20;
 const MIN_PER_SEC = 3;         // minutos do jogo por segundo real (um dia ≈ 6 min)
@@ -147,6 +163,10 @@ const QUESTS = [
   {k:'criar',    n:2,  t:'Crie objetos pela mochila', coins:60},
   {k:'enfeitar', n:5,  t:'Posicione objetos no vale ou em casa', coins:80},
   {k:'colecao',  n:20, t:'Descubra itens para a coleção', coins:200},
+  {k:'pontes',   n:1,  t:'Conserte a ponte ao sul, para a Ilha das Flores', coins:100},
+  {k:'pontes',   n:3,  t:'Conserte as pontes das Pedras e do Sol', coins:300},
+  {k:'pontes',   n:4,  t:'Conserte a ponte da Ilha do Tesouro', coins:500},
+  {k:'tesouro2', n:1,  t:'Abra o grande baú da Ilha do Tesouro', coins:500},
   {k:'colecao',  n:COLECAO.length, t:'Complete a coleção', coins:1000},
 ];
 
@@ -161,4 +181,12 @@ const NPCS = [
    falas:[['Alguém consertou a ponte! Eu já estava conversando com as macieiras.','Este pomar era da minha avó. Pode colher à vontade.','Aquele baú? Está trancado há anos. Tente a sorte.'],
           ['Uma abóbora bem cuidada leva cinco dias. Paciência é adubo.','De noite os vaga-lumes descem até a água. Venha ver.'],
           ['Você é de casa agora. As macieiras concordam.','Minha avó teria gostado da sua fazenda.']]},
+  {id:'lia', n:'Lia', s:'lia', x:19, y:35, pede:['florAmarela','florRosa','florAzul','lavanda','mel','buque','cha','geleia'],
+   falas:[['Visitas! As flores ficaram curiosas. Eu também.','Com uma flor de cada cor, dá para fazer um buquê.','A ponte do sul leva a uma terra que brilha ao meio-dia.'],
+          ['As colmeias adoram flores amarelas. Já fez a sua?','O Beto vive na ilha das pedras. Ele finge que não gosta de flores.'],
+          ['Plantei uma flor com o seu nome.','Este lugar ficou mais alegre com você por perto.']]},
+  {id:'beto', n:'Beto', s:'beto', x:41, y:36, pede:['pedra','pao','omelete','cogumelo','suco','cristal','sopa','pizza'],
+   falas:[['Cuidado com o pé. Aqui tudo é pedra.','Cristal bom se esconde em pedra grande.','Trabalhar dá fome. Você não teria um pão aí?'],
+          ['Ouvi um estalo hoje cedo. Era cristal, tenho certeza.','Ao sul tem uma ilha que ninguém visita. A ponte vai precisar de cristais.'],
+          ['Se contar para a Lia que eu gosto das flores dela, eu nego.','Você quebra pedra melhor do que eu.']]},
 ];

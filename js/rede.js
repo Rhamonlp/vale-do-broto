@@ -2,10 +2,10 @@
 // O navegador de quem cria a sala é o "dono": ele guarda a fazenda e confere cada mudança.
 // Os amigos jogam numa cópia e mandam só as diferenças. A conexão é direta (WebRTC, via PeerJS).
 const SITE = 'https://vale-do-broto-ruby.vercel.app/';
-const REDE_V = 1, MAX_JOG = 4, PREFIXO = 'vale-do-broto-';
+const REDE_V = 2, MAX_JOG = 4, PREFIXO = 'vale-do-broto-';
 const CORES = [null, [196,84,84], [62,128,104], [196,128,50]];        // roupa dos jogadores 2, 3 e 4
 const ETIQUETA = ['#5c4e92', '#a84444', '#2f7a5e', '#a3661d'];
-const OBJ_T = ['tree','small','apple','bush','rock','rock2','sun','chest','log','weed','mush','flor'];
+const OBJ_T = ['tree','small','apple','bush','rock','rock2','sun','chest','chest2','log','weed','mush','flor'];
 
 const Net = {
   on:false, guest:false, code:'', peer:null, conns:[], up:null, me:0, name:'', others:new Map(), base:null, ep:0, zz:false, ready:[0,1], bolha:new Map(),
@@ -22,7 +22,7 @@ const Net = {
     S.eggs.forEach((e,i)=>k['e:'+i]=e?'1':'0');
     S.hens.forEach((h,i)=>k['hen:'+i]='1'); S.cows.forEach((c,i)=>k['cow:'+i]=c.milk?'1':'0');
     for(const i in S.orders){ const o=S.orders[i]; k['ord:'+i]=JSON.stringify([o.id,o.q,o.pay,o.done?1:0]); }
-    for(const f of ['up','talk','seen']) for(const i in S[f]) if(S[f][i]) k[f+':'+i]='1';
+    for(const f of ['up','talk','seen','pontes']) for(const i in S[f]) if(S[f][i]) k[f+':'+i]='1';
     return {n,k};
   },
   diff(a,b){
@@ -56,6 +56,7 @@ const Net = {
     if(f==='e') return +id>=0&&+id<NESTS.length?()=>{ S.eggs[+id]=v?1:0; }:null;
     if(f==='hen'||f==='cow'){ const L=f+'s', n=+id; if(!(n>=0&&n<6)||js===null) return null; return ()=>{ if(!S[L][n]) S[L][n]={x:24,y:15.5}; if(f==='cow') S[L][n].milk=!!v; }; }
     if(f==='ord'){ if(!NPCS.some(n=>n.id===id)||!Array.isArray(v)||!Object.hasOwn(ITEMS,v[0])||!num(v[1])||!num(v[2])) return null; return ()=>{ S.orders[id]={id:v[0],q:v[1],pay:v[2],done:!!v[3]}; }; }
+    if(f==='pontes'&&(id==='bau'||BRIDGES.some(b=>b.id===id))) return ()=>{ if(v) S.pontes[id]=1; };
     if(['up','talk','seen'].includes(f)&&(Object.hasOwn(ITEMS,id)||NPCS.some(n=>n.id===id)||SHOP.some(s=>s.id===id))) return ()=>{ if(v) S[f][id]=1; else delete S[f][id]; };
     return null;
   },
@@ -72,7 +73,7 @@ const Net = {
     if(!quiet&&!fading){
       let n=0; for(const k of ks) if(/^[sop]:/.test(k)&&n++<6){ const [x,y]=k.slice(2).split(',').map(Number); burst(x*T+8,y*T+8,k[0]==='s'?['#c8efe4','#e8cfa6','#c0d470']:['#e8cfa6','#8fc7a0'],6); }
       if(S.q>q){ Som.play('quest'); UI.toast('A turma cumpriu uma missão!'); }
-      if(d.k['v:bridge']) UI.toast('A ponte foi consertada!');
+      for(const b of BRIDGES) if(d.k[b.id==='pomar'?'v:bridge':'pontes:'+b.id]) UI.toast(`A ponte da ${b.n} foi consertada!`);
     }
     UI.hud(); UI.refresh();
   },
@@ -120,7 +121,7 @@ const Net = {
     if(m.t==='zz'){ g.zz=!!m.on; this.dormiram(); }
     if(m.t==='fala'){ const x=falaLimpa(m.x); if(x){ this.falou(g.id,x); this.todos({t:'fala',id:g.id,x},g); } }
   },
-  pos(m){ const n=(v,a,b)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,v)):a; return {x:n(m.x,0,1200),y:n(m.y,0,600),d:Math.floor(n(m.d,0,3)),mv:!!m.mv,a:m.a===null||m.a===undefined?null:[0,4,8].includes(m.a)?m.a:null}; },
+  pos(m){ const n=(v,a,b)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,v)):a; return {x:n(m.x,0,1200),y:n(m.y,0,MH*T),d:Math.floor(n(m.d,0,3)),mv:!!m.mv,a:m.a===null||m.a===undefined?null:[0,4,8].includes(m.a)?m.a:null}; },
 
   async entrar(code){
     await this.lib(); const p=await this.abrir(); this.code=code;
