@@ -191,7 +191,7 @@ const Net = {
   falar(x){ x=falaLimpa(x); if(!x) return; this.falou(this.me,x); if(this.guest) this.up.send({t:'fala',x}); else this.todos({t:'fala',id:0,x}); },
 
   // ---------- desenho dos amigos ----------
-  andar(dt){ for(const o of this.others.values()){ const l=Math.hypot(o.tx-o.x,o.ty-o.y), e=l>60?1:Math.min(1,dt*13); o.x+=(o.tx-o.x)*e; o.y+=(o.ty-o.y)*e; if(o.a!==null&&(o.at+=dt)>.46) o.a=null; }
+  andar(dt){ for(const o of this.others.values()){ const l=Math.hypot(o.tx-o.x,o.ty-o.y), e=l>60?1:Math.min(1,dt*13); o.x+=(o.tx-o.x)*e; o.y+=(o.ty-o.y)*e; rastro(o,o.x,o.y,o.d,o.mv&&o.a===null,dt); if(o.a!==null&&(o.at+=dt)>.46) o.a=null; }
     if(this.guest) for(const a of [...S.hens,...S.cows]) if(a.net){ const e=Math.min(1,dt*9); a.x+=(a.net[0]-a.x)*e; a.y+=(a.net[1]-a.y)*e; a.flip=a.net[2]; a.tx=a.net[3]?1:null; } },
   desenhar(add,room){ for(const o of this.others.values()) if((o.x>55*T)===room) add(o.y,()=>coelho(o.x,o.y,o.d,o.a,o.at,o.mv,o.id)); },
 };

@@ -61,6 +61,21 @@ function buildGround(){
 
 // ---------- efeitos ----------
 function burst(x,y,cols,n=8,up=30){ for(let i=0;i<n;i++) parts.push({x:x+rnd(-5,5),y:y+rnd(-4,2),vx:rnd(-25,25),vy:rnd(-up*1.6,-up*.5),g:120,l:rnd(.3,.6),c:cols[i%cols.length],s:i%3?1:2}); }
+// fumacinha que sai dos pés: nasce pequena, cresce, sobe um pouco e some
+const fumaca=[];
+function rastro(o,x,y,d,mv,dt){
+  if(!mv){ o.fum=.09; return; }                     // a primeira sai logo que começa a andar
+  if((o.fum=(o.fum||0)+dt)<.085) return; o.fum=0; o.lado=-(o.lado||1);
+  const [dx,dy]=DIRS[d], l=o.lado*2.5;
+  for(const r of [rnd(3,4.2),rnd(1.6,2.8)]) fumaca.push({x:x-dx*4+(dy?l:0)+rnd(-2.5,2.5), y:y-dy*2-1+(dx?l*.4:0)+rnd(-2,1), vx:-dx*rnd(3,9)+rnd(-5,5), vy:-dy*rnd(2,5)-rnd(4,10), t:0, v:rnd(.4,.62), r});
+}
+const BOLA=[[[0,0,1,1]],[[-1,-1,2,2]],[[-1,-2,2,4],[-2,-1,4,2]],[[-2,-3,4,6],[-3,-2,6,4]],[[-2,-4,4,8],[-4,-2,8,4],[-3,-3,6,6]]];
+function drawFumaca(add,room){
+  for(const f of fumaca) if((f.x>55*T)===room) add(f.y-2,()=>{
+    const p=f.t/f.v, n=Math.max(1,Math.min(4,Math.round(f.r*(.45+p*.65)))), x=Math.round(f.x), y=Math.round(f.y), chuva=S.rain&&!room;
+    g.globalAlpha=.7*(1-p*p); g.fillStyle=chuva?'#8fc4c4':'#d9c79c'; for(const [a,b,w,h] of BOLA[n]) g.fillRect(x+a,y+b+1,w,h);
+    g.fillStyle=chuva?'#d8f3ee':'#fffaf0'; for(const [a,b,w,h] of BOLA[n]) g.fillRect(x+a,y+b,w,h); g.globalAlpha=1; });
+}
 function pop(id,n,x,y){ pops.push({id,n,x,y,t:0}); }
 function give(id,n,x,y){ S.inv[id]=(S.inv[id]||0)+n; pop(id,n,x,y); UI.hud(); }
 function quest(k,n=1){
@@ -250,6 +265,7 @@ function tryMove(dx,dy){ let m=false; if(dx&&canStand(S.px+dx,S.py)){S.px+=dx;m=
 function update(dt){
   clock+=dt;
   for(let i=parts.length;i--;){ const p=parts[i]; p.l-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=p.g*dt; if(p.l<=0) parts.splice(i,1); }
+  for(let i=fumaca.length;i--;){ const f=fumaca[i]; if((f.t+=dt)>=f.v){ fumaca.splice(i,1); continue; } f.x+=f.vx*dt; f.y+=f.vy*dt; f.vx*=1-dt*3; }
   for(let i=pops.length;i--;) if((pops[i].t+=dt)>1.1) pops.splice(i,1);
   for(const o of S.objs){ if(o.shake>0) o.shake-=dt; if(o.open&&o.open<1) o.open=Math.min(1,o.open+dt*2); }
   if(Math.random()<dt*2.2) parts.push({x:HOUSE.x*T+66,y:(HOUSE.y+1)*T-74,vx:rnd(1,5),vy:rnd(-13,-8),g:0,l:1.8,c:'#f4f0e4',s:2});
@@ -272,7 +288,8 @@ function update(dt){
     else { const [x,y]=P.path[0], gx=x*T+8, gy=y*T+12, ex=gx-S.px, ey=gy-S.py, l=Math.hypot(ex,ey);
       if(l<=sp){ S.px=gx; S.py=gy; P.path.shift(); } else { S.px+=ex/l*sp; S.py+=ey/l*sp; face(ex,ey); } P.moving=true; }
   }
-  if(P.moving&&(P.st=(P.st||0)+dt)>.26){ P.st=0; Som.play('step'); if(!inside()) parts.push({x:S.px+rnd(-3,3),y:S.py,vx:rnd(-6,6),vy:rnd(-12,-5),g:20,l:.35,c:S.rain?'#c8efe4':'#e8dcae',s:2}); }
+  if(P.moving&&(P.st=(P.st||0)+dt)>.26){ P.st=0; Som.play('step'); }
+  rastro(P,S.px,S.py,S.dir,P.moving,dt);
   if(inside()){ const [x,y]=pTile(); if(x===ROOM.door[0]&&y===ROOM.door[1]) return warp(false); }
   if(keys.has(' ')||keys.has('e')||P.hold) { if(!P.lock){ P.lock=true; useFront(); } else if(P.act===null && ['enxada','regador','machado'].includes(cur().id) && (P.rep=(P.rep||0)+dt)>.25){ P.rep=0; const [x,y]=front(), o=objAt.get(key(x,y)), id=cur().id, s=S.soil[key(x,y)]; if((id==='machado'&&o&&o.hp>0&&!o.stump)||(id==='enxada'&&freeGrass(x,y)&&!elev(x,y))||(id==='regador'&&s&&!s.wet&&S.can>0)) useFront(); } } else P.lock=false;
 }
@@ -321,7 +338,7 @@ function drawRoom(){
   drawFlat(); drawMarker(); ghost();
   const L=[[8*T,()=>at(d,1,61,6.3,1,2)],[8*T,()=>{ at(4,3,62,7); at([3,4,5][d],1,62,6.5); }],[8*T,()=>at(3,2,63,6.9)],[8*T,()=>at(3,0,67,7)],[12*T-2,()=>at(5,0,61,11)],
     [10*T,()=>at(3,3,65,9)],[10*T-1,()=>at(5,2,66,9)],[S.py,drawHero]];
-  L.push([10*T+1,()=>g.drawImage(IMG.itens,0,0,T,T,65*T+2,9*T-5,12,12)]); drawPlaced((y,f)=>L.push([y,f]),true); Net.desenhar((y,f)=>L.push([y,f]),true);
+  L.push([10*T+1,()=>g.drawImage(IMG.itens,0,0,T,T,65*T+2,9*T-5,12,12)]); drawPlaced((y,f)=>L.push([y,f]),true); Net.desenhar((y,f)=>L.push([y,f]),true); drawFumaca((y,f)=>L.push([y,f]),true);
   L.sort((a,b)=>a[0]-b[0]).forEach(l=>l[1]()); drawParts();
   if(n>0){ g.globalCompositeOperation='multiply'; g.fillStyle=`rgb(${255-95*n},${255-100*n},${255-55*n})`; g.fillRect(ox,oy,VW+1,VH+1); g.globalCompositeOperation='screen'; light(62*T+8,7*T,70,'255,200,120',.55*n); lamps(0,0,n,true); g.globalCompositeOperation='source-over'; }
 }
@@ -386,7 +403,7 @@ function draw(dt){
   for(const h of S.hens) add(h.y*T,()=>{ const w=h.tx!=null, fr=w?Math.floor(clock*8)%4:Math.floor(clock*1.6+h.x)%6?0:1; shadow(h.x*T,h.y*T-1,9); flip(h.flip,h.x*T,()=>g.drawImage(IMG.hen,fr*16,w?16:0,16,16,-8,Math.round(h.y*T)-14,16,16)); });
   for(const c of S.cows) add(c.y*T,()=>{ const w=c.tx!=null, fr=w?Math.floor(clock*4)%2:Math.floor(clock*1.5+c.x)%5?0:2; shadow(c.x*T,c.y*T-1,18); flip(c.flip,c.x*T,()=>g.drawImage(IMG.cow,fr*32,w?32:0,32,32,-16,Math.round(c.y*T)-28,32,32)); if(c.milk&&playing&&Math.sin(clock*3)>-.4) { g.drawImage(IMG.milk,32,0,16,16,Math.round(c.x*T)-5,Math.round(c.y*T)-36,10,10); } });
   if(playing) add(S.py,drawHero);
-  Net.desenhar(add,false);
+  Net.desenhar(add,false); drawFumaca(add,false);
   for(const n of NPCS) add((n.y+1)*T-4,()=>{ const X=n.x*T+8, Y=(n.y+1)*T-4, dx=S.px-X, dy=S.py-Y, near=playing&&Math.hypot(dx,dy)<48, dir=near?(Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):dy<0?1:0):0, o=S.orders[n.id];
     shadow(X,Y-1,9); g.drawImage(IMG[n.s],(Math.floor(clock*1.8+n.x)%2)*48,dir*48,48,48,X-24,Y-32,48,48);
     if(playing&&o&&!o.done){ const b=Math.sin(clock*4)>0?1:0, i=ITEMS[o.id]; g.fillStyle='#7d5a52'; g.fillRect(X-9,Y-38-b,18,17); g.fillRect(X-2,Y-21-b,4,3); g.fillStyle='#fff6dc'; g.fillRect(X-8,Y-37-b,16,15); g.fillRect(X-1,Y-22-b,2,2); g.drawImage(IMG[i.s],i.c*T,i.r*T,T,T,X-7,Y-36-b,14,13); } });
